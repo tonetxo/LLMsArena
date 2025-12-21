@@ -15,10 +15,19 @@ def obtener_modelos():
         return ["deepseek-r1:1.5b", "gemma3:1b", "qwen3:1.7b", "chatmusician:latest"]
 
 def generar_respuesta(modelo, mensajes_contexto, temp, tokens):
+    # Calculamos un objetivo de palabras seguro (aprox 0.6 veces los tokens para dar margen)
+    target_words = int(tokens * 0.6)
+    
     # Prompt del sistema para definir identidad y contexto
     formato_ollama = [{
         'role': 'system',
-        'content': f"Estás en un debate. Tu nombre es {modelo}. El tema inicial fue propuesto por el usuario. Responde a los argumentos del oponente (role 'user') de manera lógica y concisa. No simules ser el oponente."
+        'content': (
+            f"Estás en un debate. Tu nombre es {modelo}. "
+            f"Responde al oponente de manera lógica, concisa y completa. "
+            f"Tienes un límite estricto: NO excedas las {target_words} palabras. "
+            "Debes cerrar tu argumento y terminar la frase antes de alcanzar el límite. "
+            "No simules ser el oponente."
+        )
     }]
 
     for m in mensajes_contexto:
@@ -37,7 +46,13 @@ def generar_respuesta(modelo, mensajes_contexto, temp, tokens):
             messages=formato_ollama,
             options={'temperature': temp, 'num_predict': tokens}
         )
-        return response['message']['content']
+        texto = response['message']['content']
+        
+        # Post-procesado simple por si se corta
+        if texto and texto[-1] not in ['.', '!', '?', '"', '\'']:
+            texto += "..."
+            
+        return texto
     except Exception as e:
         return f"Error con el modelo {modelo}: {str(e)}"
 
@@ -55,7 +70,7 @@ with st.sidebar:
     
     st.divider()
     temp = st.slider("Temperatura", 0.0, 1.0, 0.7)
-    tokens = st.slider("Límite Palabras/Tokens", 20, 300, 100)
+    tokens = st.slider("Límite Palabras/Tokens", 50, 600, 200)
     
     st.divider()
     turnos_auto = st.number_input("Turnos Autoreproducción", 1, 10, 3)
