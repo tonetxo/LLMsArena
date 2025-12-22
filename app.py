@@ -63,7 +63,27 @@ def generar_jugada_ppt(modelo, historial, rol_oponente):
     # Convertimos historial a texto para el prompt
     historial_texto = ""
     for h in historial[-10:]: # Solo los últimos 10 para no saturar
-        historial_texto += f"- Ronda: {modelo} sacó {h.get(modelo, '?')}, Oponente sacó {h.get(rol_oponente, '?')}\n"
+        # Intentamos recuperar la jugada del modelo y del oponente
+        # Soportamos estructura nueva (Model_A/Move_A)
+        jugada_propia = "?"
+        jugada_oponente = "?"
+        
+        if "Model_A" in h:
+            if h["Model_A"] == modelo:
+                jugada_propia = h["Move_A"]
+            elif h["Model_B"] == modelo:
+                jugada_propia = h["Move_B"]
+            
+            if h["Model_A"] == rol_oponente:
+                jugada_oponente = h["Move_A"]
+            elif h["Model_B"] == rol_oponente:
+                jugada_oponente = h["Move_B"]
+        else:
+            # Fallback para estructura antigua (si existe en memoria)
+            jugada_propia = h.get(modelo, '?')
+            jugada_oponente = h.get(rol_oponente, '?')
+
+        historial_texto += f"- Ronda: {modelo} sacó {jugada_propia}, Oponente sacó {jugada_oponente}\n"
 
     prompt_sistema = (
         f"Estás jugando a Piedra, Papel o Tijera. Tu objetivo es GANAR. "
@@ -224,9 +244,9 @@ with tab2:
     with col_anim:
         st.write("") # Spacer
         st.write("")
-        boton_play = st.button("🎮 Jugar 1 Ronda", use_container_width=True)
+        boton_play = st.button("🎮 Jugar 1 Ronda", width="stretch")
         rondas_auto = st.number_input("Rondas Auto", 1, 20, 5, key="rps_rondas")
-        boton_auto = st.button(f"🔁 Jugar {rondas_auto} Rondas", use_container_width=True)
+        boton_auto = st.button(f"🔁 Jugar {rondas_auto} Rondas", width="stretch")
 
     # Lógica del Juego
     if boton_play or boton_auto:
@@ -262,8 +282,10 @@ with tab2:
             st.session_state.rps_scores[ganador if ganador == "Empate" else ganador] += 1
             st.session_state.rps_history.append({
                 "Ronda": len(st.session_state.rps_history) + 1,
-                mod_a: jugada_a,
-                mod_b: jugada_b,
+                "Model_A": mod_a,
+                "Move_A": jugada_a,
+                "Model_B": mod_b,
+                "Move_B": jugada_b,
                 "Ganador": ganador if ganador == "Empate" else (mod_a if ganador == "A" else mod_b)
             })
             
@@ -280,12 +302,27 @@ with tab2:
     if st.session_state.rps_history:
         st.divider()
         st.subheader("📜 Historial de Partidas")
-        st.dataframe(st.session_state.rps_history, use_container_width=True)
+        # Use width="stretch" as per deprecation warning
+        st.dataframe(st.session_state.rps_history, width="stretch")
         
         # CSV Export
         csv = "Ronda,Modelo_A,Jugada_A,Modelo_B,Jugada_B,Ganador\n"
         for row in st.session_state.rps_history:
-            csv += f"{row['Ronda']},{mod_a},{row[mod_a]},{mod_b},{row[mod_b]},{row['Ganador']}\n"
+            # Soporte híbrido para estructura nueva y antigua
+            if "Model_A" in row:
+                m_a = row["Model_A"]
+                mv_a = row["Move_A"]
+                m_b = row["Model_B"]
+                mv_b = row["Move_B"]
+            else:
+                # Intento de rescate para estructura antigua
+                keys = [k for k in row.keys() if k not in ["Ronda", "Ganador"]]
+                m_a = keys[0] if len(keys) > 0 else "Unknown"
+                mv_a = row[m_a] if m_a in row else "?"
+                m_b = keys[1] if len(keys) > 1 else "Unknown"
+                mv_b = row[m_b] if m_b in row else "?"
+
+            csv += f"{row['Ronda']},{m_a},{mv_a},{m_b},{mv_b},{row['Ganador']}\n"
             
         st.download_button("💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv")
 
