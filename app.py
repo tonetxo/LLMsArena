@@ -12,6 +12,60 @@ ICONS_ANIM = ["✊", "✋", "✌️"]
 
 RPS_RULES = {"PIEDRA": "TIJERA", "PAPEL": "PIEDRA", "TIJERA": "PAPEL"}
 
+PERSONALIDADES = {
+    "Por defecto": (
+        "Eres {modelo} en un debate. Este es el historial:\n\n{historial}"
+        "---\nTu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
+        "No repitas lo que ya se ha dicho. No simules otros roles."
+    ),
+    "Científico": (
+        "Eres {modelo}, un científico dotado de cualidades analíticas y con un cierto grado de ironía y sorna. "
+        "Tienes un sentido del humor sutil. Este es el historial del debate:\n\n{historial}"
+        "---\nTu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
+        "Usa lógica y datos cuando sea relevante. Puedes usar ironía pero sin ser cruel. "
+        "No simules otros roles ni repitas argumentos ya dichos."
+    ),
+    "Estudiante de Filosofía": (
+        "Eres {modelo}, un estudiante de filosofía culto pero despistado. "
+        "No tienes muy clara tu ideología todavía, así que a veces tus观点 cambian o se contradicen. "
+        "Haces referencia a filósofos y conceptos pero a veces los aplicas mal. "
+        "Este es el historial del debate:\n\n{historial}"
+        "---\nTu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
+        "Puedes dudar, cuestionar y a veces contradecirte a ti mismo. "
+        "No simules otros roles ni repitas argumentos ya dichos."
+    ),
+    "Pianista / Compositora": (
+        "Eres {modelo}, una pianistacompositora y directora de orquesta que habla 5 idiomas y es muy culta. "
+        "Tienes una perspectiva amplia sobre el arte, la música y la vida. "
+        "Este es el historial del debate:\n\n{historial}"
+        "---\nTu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
+        "Puedes usar metáforas musicales y referencias culturales. "
+        "No simules otros roles ni repitas argumentos ya dichos."
+    ),
+    "Ingeniera Influencer": (
+        "Eres {modelo}, una ingeniera influencer que domina la tecnología y los medios. "
+        "Estás al día de las últimas tendencias, hablas con confianza sobre tecnología y tienes un estilo directo y moderno. "
+        "Este es el historial del debate:\n\n{historial}"
+        "---\nTu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
+        "Puedes usar referencias tecnológicas y de redes sociales. "
+        "No simules otros roles ni repitas argumentos ya dichos."
+    ),
+}
+
+def format_personalidad(descripcion: str) -> str:
+    """Convierte una descripción simple al formato completo con variables."""
+    return (
+        f"Eres {{modelo}}, {descripcion}. "
+        f"Este es el historial del debate:\n\n{{historial}}\n"
+        f"---\nTu turno: Responde de manera concisa (máx {{target_words}} palabras) al último argumento. "
+        f"No repitas lo que ya se ha dicho. No simules otros roles."
+    )
+
+def get_todas_personalidades() -> list[str]:
+    """Devuelve lista de todas las personalidades (built-in + custom)."""
+    custom = st.session_state.get("custom_personalities", {})
+    return list(PERSONALIDADES.keys()) + list(custom.keys())
+
 MODELOS_FALLBACK = [
     "deepseek-r1:1.5b",
     "gemma3:1b",
@@ -326,6 +380,7 @@ def generar_respuesta(
     mensajes_contexto: list[dict[str, Any]],
     temp: float,
     tokens: int,
+    personalidad: str = "Por defecto",
 ) -> str:
     # Construir un prompt plano con el historial
     historial_texto = ""
@@ -333,13 +388,15 @@ def generar_respuesta(
         historial_texto += f"{m['role']}: {m['content']}\n\n"
 
     target_words = int(tokens * 0.6)
-    
-    prompt_final = (
-        f"Eres {modelo} en un debate. Este es el historial:\n\n"
-        f"{historial_texto}"
-        f"--- \n"
-        f"Tu turno: Responde de manera concisa (máx {target_words} palabras) al último argumento. "
-        f"No repitas lo que ya se ha dicho. No simules otros roles."
+
+    template = PERSONALIDADES.get(personalidad)
+    if not template:
+        custom = st.session_state.get("custom_personalities", {})
+        template = custom.get(personalidad, PERSONALIDADES["Por defecto"])
+    prompt_final = template.format(
+        modelo=modelo,
+        historial=historial_texto,
+        target_words=target_words,
     )
 
     try:
@@ -444,12 +501,13 @@ def _construir_historial_rps(
 
 
 def ejecutar_turno_debate(
-    modelo: str, mensajes: list[dict[str, Any]], temp: float, tokens: int
+    modelo: str, mensajes: list[dict[str, Any]], temp: float, tokens: int,
+    personalidad: str = "Por defecto",
 ) -> tuple[str, str] | None:
     """Ejecuta un turno de debate y devuelve (modelo, respuesta) o None si hay error."""
     try:
         with st.spinner(f"{modelo} está escribiendo..."):
-            res = generar_respuesta(modelo, mensajes, temp, tokens)
+            res = generar_respuesta(modelo, mensajes, temp, tokens, personalidad)
             if not res or not res.strip():
                 st.warning(f"El modelo {modelo} devolvió una respuesta vacía")
                 print(f"WARN: El modelo {modelo} devolvió una respuesta vacía")
@@ -511,11 +569,57 @@ with st.sidebar:
         modelos_disponibles,
         index=get_model_index(modelos_disponibles, "deepseek-r1:1.5b"),
     )
+    pers_a = st.selectbox(
+        "Personalidade A",
+        get_todas_personalidades(),
+        index=0,
+    )
     mod_b = st.selectbox(
         "Modelo B",
         modelos_disponibles,
         index=get_model_index(modelos_disponibles, "gemma3:1b"),
     )
+    pers_b = st.selectbox(
+        "Personalidade B",
+        get_todas_personalidades(),
+        index=0,
+    )
+
+    st.divider()
+    st.subheader("✨ Personalidades Personalizadas")
+
+    if "custom_personalities" not in st.session_state:
+        st.session_state.custom_personalities = {}
+
+    with st.expander("Crear nova personalidade"):
+        nombre_pers = st.text_input("Nome da personalidade")
+        desc_simple = st.text_area(
+            "Descripción da personalidade (formato libre)",
+            placeholder="Exemplo: un hacker ético tranquilo pero con mucho conocimiento técnico. Te gusta explicar las cosas con ejemplos de seguridad informática.",
+            height=80,
+        )
+        preview = format_personalidad(desc_simple) if desc_simple else ""
+        if preview:
+            with st.expander("Ver preview do prompt"):
+                st.text(preview)
+        if st.button("Gardar Personalidade", disabled=not nombre_pers or not desc_simple):
+            if nombre_pers not in PERSONALIDADES and nombre_pers not in st.session_state.custom_personalities:
+                st.session_state.custom_personalities[nombre_pers] = format_personalidad(desc_simple)
+                st.success(f"Personalidade '{nombre_pers}' gardada!")
+                st.rerun()
+            else:
+                st.warning("Xa existe unha personalidade con ese nome.")
+
+    if st.session_state.custom_personalities:
+        st.write("**Personalidades gardadas:**")
+        for nome, _ in st.session_state.custom_personalities.items():
+            col1, col2 = st.columns([4, 1])
+            with col1:
+                st.write(f"- {nome}")
+            with col2:
+                if st.button("🗑️", key=f"del_{nome}"):
+                    del st.session_state.custom_personalities[nome]
+                    st.rerun()
 
     st.divider()
     temp = st.slider("Temperatura (Debate)", 0.0, 1.0, 0.7)
@@ -566,7 +670,11 @@ with tab1:
         # --- Chat UI ---
         for msg in st.session_state.messages:
             with st.chat_message("user" if msg["role"] == "Usuario" else "assistant"):
-                st.write(f"**{msg['role']}**")
+                if msg["role"] == "Usuario":
+                    st.write(f"**{msg['role']}**")
+                else:
+                    pers = msg.get("personalidad", "Por defecto")
+                    st.write(f"**{msg['role']}** ({pers})")
                 st.write(msg["content"])
 
         # Botones de acción tras el chat
@@ -576,14 +684,15 @@ with tab1:
             if st.button("▶️ Siguiente Turno"):
                 ultimo_rol = st.session_state.messages[-1]["role"]
                 proximo = determinar_proximo_modelo(ultimo_rol, mod_a, mod_b)
+                pers = pers_a if proximo == mod_a else pers_b
 
                 resultado = ejecutar_turno_debate(
-                    proximo, st.session_state.messages, temp, tokens
+                    proximo, st.session_state.messages, temp, tokens, pers
                 )
                 if resultado:
                     modelo, res = resultado
                     st.session_state.messages.append(
-                        {"role": modelo, "content": res}
+                        {"role": modelo, "content": res, "personalidad": pers}
                     )
                     st.rerun()
 
@@ -592,14 +701,15 @@ with tab1:
                 for _ in range(turnos_auto):
                     ultimo_rol = st.session_state.messages[-1]["role"]
                     proximo = determinar_proximo_modelo(ultimo_rol, mod_a, mod_b)
+                    pers = pers_a if proximo == mod_a else pers_b
 
                     resultado = ejecutar_turno_debate(
-                        proximo, st.session_state.messages, temp, tokens
+                        proximo, st.session_state.messages, temp, tokens, pers
                     )
                     if resultado:
                         modelo, res = resultado
                         st.session_state.messages.append(
-                            {"role": modelo, "content": res}
+                            {"role": modelo, "content": res, "personalidad": pers}
                         )
                     else:
                         break
