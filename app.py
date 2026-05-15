@@ -663,7 +663,6 @@ with tab2:
             winner_name = "Empate"
             if ganador != "Empate":
                 winner_name = mod_a if ganador == "A" else mod_b
-                st.balloons()
                 st.toast(f"🎉 {winner_name} GANA LA RONDA! 🎉", icon="🏆")
 
             st.session_state.rps_history.append(
@@ -692,6 +691,13 @@ with tab2:
         st.subheader("📜 Historial de Partidas")
         # Use width="stretch" as per deprecation warning
         st.dataframe(st.session_state.rps_history, width="stretch")
+
+        # CSV Export
+        csv = generar_csv_rps(st.session_state.rps_history)
+
+        st.download_button(
+            "💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv"
+        )
 
         # CSV Export
         csv = generar_csv_rps(st.session_state.rps_history)
