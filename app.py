@@ -322,6 +322,14 @@ def get_model_index(modelos: list[str], modelo_preferido: str) -> int:
         return 0
 
 
+def get_personalidad_index(lista: list[str], pers: str) -> int:
+    """Devuelve el índice de una personalidad en la lista, o 0 si no existe."""
+    try:
+        return lista.index(pers)
+    except ValueError:
+        return 0
+
+
 def normalizar_rol(role: str, modelo_actual: str) -> str:
     """Normaliza el rol de un mensaje para el formato de Ollama."""
     if role == "Usuario":
@@ -412,15 +420,15 @@ def generar_respuesta(
         # Debugging: Ver la respuesta completa en consola
         print(f"DEBUG RESPONSE {modelo}: {response}")
         
-        # Extraer contenido. Algunos modelos (como Qwen3) usan un campo 'thinking'
-        # Si 'content' está vacío pero 'thinking' tiene texto, usamos 'thinking'.
+        # Extraer contenido
         mensaje = response.get("message", {})
         texto = mensaje.get("content", "")
-        pensamiento = getattr(mensaje, "thinking", None) or mensaje.get("thinking", "")
-        
-        if not texto.strip() and pensamiento:
-            texto = f"*(Pensamiento)*: {pensamiento}"
-        
+
+        if not texto.strip():
+            thinking = mensaje.get("thinking", "")
+            if thinking:
+                texto = thinking.strip()
+
         if texto and texto[-1] not in [".", "!", "?", '"', "'"]:
             texto += "..."
 
@@ -555,6 +563,12 @@ inicializar_estado()
 # --- Interfaz Lateral ---
 modelos_disponibles = obtener_modelos()
 
+# Inicializar selección de personalidades
+if "pers_a" not in st.session_state:
+    st.session_state.pers_a = "Por defecto"
+if "pers_b" not in st.session_state:
+    st.session_state.pers_b = "Por defecto"
+
 with st.sidebar:
     st.header("⚙️ Configuración")
     
@@ -572,8 +586,9 @@ with st.sidebar:
     pers_a = st.selectbox(
         "Personalidade A",
         get_todas_personalidades(),
-        index=0,
+        index=get_personalidad_index(get_todas_personalidades(), st.session_state.pers_a),
     )
+    st.session_state.pers_a = pers_a
     mod_b = st.selectbox(
         "Modelo B",
         modelos_disponibles,
@@ -582,8 +597,9 @@ with st.sidebar:
     pers_b = st.selectbox(
         "Personalidade B",
         get_todas_personalidades(),
-        index=0,
+        index=get_personalidad_index(get_todas_personalidades(), st.session_state.pers_b),
     )
+    st.session_state.pers_b = pers_b
 
     st.divider()
     st.subheader("✨ Personalidades Personalizadas")
@@ -612,14 +628,56 @@ with st.sidebar:
 
     if st.session_state.custom_personalities:
         st.write("**Personalidades gardadas:**")
-        for nome, _ in st.session_state.custom_personalities.items():
+        for nome in list(st.session_state.custom_personalities.keys()):
             col1, col2 = st.columns([4, 1])
             with col1:
-                st.write(f"- {nome}")
+                if st.button(f"✏️ {nome}", key=f"edit_{nome}"):
+                    st.session_state.edit_pers_nome = nome
+                    st.session_state.edit_pers_desc = st.session_state.custom_personalities[nome]
+                    st.rerun()
             with col2:
                 if st.button("🗑️", key=f"del_{nome}"):
                     del st.session_state.custom_personalities[nome]
+                    if st.session_state.get("edit_pers_nome") == nome:
+                        st.session_state.pop("edit_pers_nome", None)
+                        st.session_state.pop("edit_pers_desc", None)
                     st.rerun()
+
+    # Formulario de edición de personalidade seleccionada
+    if st.session_state.get("edit_pers_nome"):
+        st.divider()
+        st.write(f"**Editando: {st.session_state.edit_pers_nome}**")
+        edit_nome = st.text_input("Nome", key="edit_nome_input", value=st.session_state.edit_pers_nome)
+        edit_desc = st.text_area("Descripción completa", key="edit_desc_area", value=st.session_state.edit_pers_desc, height=150)
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("Gardar cambios"):
+                old_nome = st.session_state.edit_pers_nome
+                new_nome = edit_nome.strip()
+                if not new_nome:
+                    st.warning("O nome non pode estar baleiro.")
+                else:
+                    if new_nome == old_nome:
+                        st.session_state.custom_personalities[new_nome] = edit_desc
+                        st.success("Gardado!")
+                        st.session_state.pop("edit_pers_nome", None)
+                        st.session_state.pop("edit_pers_desc", None)
+                        st.rerun()
+                    else:
+                        if new_nome in PERSONALIDADES or new_nome in st.session_state.custom_personalities:
+                            st.warning("Xa existe unha personalidade con ese nome.")
+                        else:
+                            del st.session_state.custom_personalities[old_nome]
+                            st.session_state.custom_personalities[new_nome] = edit_desc
+                            st.success("Gardado!")
+                            st.session_state.pop("edit_pers_nome", None)
+                            st.session_state.pop("edit_pers_desc", None)
+                            st.rerun()
+        with col2:
+            if st.button("Cancelar"):
+                st.session_state.pop("edit_pers_nome", None)
+                st.session_state.pop("edit_pers_desc", None)
+                st.rerun()
 
     st.divider()
     temp = st.slider("Temperatura (Debate)", 0.0, 1.0, 0.7)
