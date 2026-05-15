@@ -199,6 +199,51 @@ div[role="slider"] {
     border: 1px solid var(--border-dark);
 }
 
+/* RPS Animations */
+.rps-icon {
+    font-size: 4rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    min-height: 100px;
+}
+
+.rps-icon.animating {
+    animation: rps-shake 0.3s infinite;
+}
+
+.rps-icon.thinking {
+    animation: rps-pulse 1s ease-in-out infinite;
+}
+
+@keyframes rps-shake {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-15deg) scale(1.1); }
+    50% { transform: rotate(0deg) scale(1); }
+    75% { transform: rotate(15deg) scale(1.1); }
+}
+
+@keyframes rps-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.1); }
+}
+
+.rps-hands-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 60px;
+}
+
+.versus-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--moss-green);
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+}
+
 </style>
 """
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -244,10 +289,12 @@ def determinar_proximo_modelo(ultimo_rol: str, mod_a: str, mod_b: str) -> str:
     return mod_a
 
 
-def render_icon(icon: str) -> str:
+def render_icon(icon: str, anim_class: str = "") -> str:
     """Genera HTML para mostrar un icono de RPS con estilo Vintage."""
     emoji = ICONS.get(icon, '❓')
-    return f"<div class='rps-icon'>{emoji}</div>"
+    cls = anim_class.strip()
+    cls_attr = f" {cls}" if cls else ""
+    return f"<div class='rps-icon{cls_attr}'>{emoji}</div>"
 
 
 def generar_csv_rps(historial: list[dict[str, Any]]) -> str:
@@ -604,14 +651,14 @@ with tab2:
             f"<h3 style='text-align: center;'>{mod_a}</h3>", unsafe_allow_html=True
         )
         placeholder_a = st.empty()
-        placeholder_a.markdown(render_icon("?"), unsafe_allow_html=True)
+        placeholder_a.markdown(render_icon("PIEDRA"), unsafe_allow_html=True)
 
     with col_juego_b:
         st.markdown(
             f"<h3 style='text-align: center;'>{mod_b}</h3>", unsafe_allow_html=True
         )
         placeholder_b = st.empty()
-        placeholder_b.markdown(render_icon("?"), unsafe_allow_html=True)
+        placeholder_b.markdown(render_icon("PIEDRA"), unsafe_allow_html=True)
 
     with col_anim:
         st.write("")  # Spacer
@@ -625,24 +672,27 @@ with tab2:
         num_rondas = rondas_auto if boton_auto else 1
 
         for i in range(num_rondas):
-            # Animación mejorada: Ciclos aleatorios
-            if num_rondas == 1 or i < 3:
-                for _ in range(8):  # 8 frames de animación aleatoria
-                    rand_a = random.choice(ICONS_ANIM)
-                    rand_b = random.choice(ICONS_ANIM)
-                    placeholder_a.markdown(render_icon(rand_a), unsafe_allow_html=True)
-                    placeholder_b.markdown(render_icon(rand_b), unsafe_allow_html=True)
-                    time.sleep(rps_delay / 4)  # Frames más rápidos
+            # Animación: Ciclos rápidos mientras se genera la jugada
+            # Primero jugadas rápidas animadas
+            for _ in range(15):
+                rand_a = random.choice(ICONS_ANIM)
+                rand_b = random.choice(ICONS_ANIM)
+                placeholder_a.markdown(render_icon(rand_a, "animating"), unsafe_allow_html=True)
+                placeholder_b.markdown(render_icon(rand_b, "animating"), unsafe_allow_html=True)
+                time.sleep(0.05)
 
-            # Estado de "Pensando"
-            placeholder_a.markdown(render_icon("?"), unsafe_allow_html=True)
-            placeholder_b.markdown(render_icon("?"), unsafe_allow_html=True)
-
-            # Generar Jugadas Reales
+            # Generar Jugadas Reales (sin spinner, para que la animación continúe)
             try:
                 jugada_a = generar_jugada_ppt(
                     mod_a, st.session_state.rps_history, mod_b
                 )
+                # Animación durante generación de B
+                for _ in range(8):
+                    placeholder_a.markdown(render_icon(jugada_a, "animating"), unsafe_allow_html=True)
+                    rand_b = random.choice(ICONS_ANIM)
+                    placeholder_b.markdown(render_icon(rand_b, "animating"), unsafe_allow_html=True)
+                    time.sleep(0.05)
+
                 jugada_b = generar_jugada_ppt(
                     mod_b, st.session_state.rps_history, mod_a
                 )
@@ -650,9 +700,10 @@ with tab2:
                 st.error(f"Error al generar jugadas: {e}")
                 st.rerun()
 
-            # Mostrar Resultado Final de la Ronda
+            # Mostrar Resultado Final - se queda visible un rato
             placeholder_a.markdown(render_icon(jugada_a), unsafe_allow_html=True)
             placeholder_b.markdown(render_icon(jugada_b), unsafe_allow_html=True)
+            time.sleep(rps_delay)  # Pausa para ver el resultado
 
             # Calcular Ganador
             ganador = determinar_ganador(jugada_a, jugada_b)
@@ -696,12 +747,14 @@ with tab2:
         csv = generar_csv_rps(st.session_state.rps_history)
 
         st.download_button(
-            "💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv"
+            "💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv",
+            key="download_rps"
         )
 
         # CSV Export
         csv = generar_csv_rps(st.session_state.rps_history)
 
         st.download_button(
-            "💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv"
+            "💾 Descargar Resultados (.csv)", csv, "resultados_ppt.csv", "text/csv",
+            key="download_rps_duplicate"
         )
