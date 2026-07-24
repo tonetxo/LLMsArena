@@ -5,3 +5,8 @@ __pycache__/
 .streamlit/
 debate_ollama.txt
 skills/
+saves/
+.nanocoder/
+.ruff_cache/
+llms_arena_state.json
+REVISION.md

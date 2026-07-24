@@ -4,7 +4,7 @@
 **LLMs Arena** is a Python-based Streamlit application that allows users to pit two local LLMs (via Ollama) against each other in debates or Rock-Paper-Scissors games.
 
 - **Tech Stack:** Python 3.12, Streamlit, Ollama
-- **Language:** Spanish (UI strings and code comments)
+- **Language:** Galician (UI strings, docstrings and code comments). Prompts to LLMs remain in Spanish for better model performance.
 - **Runtime Requirement:** Ollama must be running locally
 
 ---

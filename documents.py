@@ -1,0 +1,103 @@
+"""Carga e procesamento de documentos de referencia para o debate.
+
+Soporta .txt, .md e .pdf. O texto trúncase a un límite de tokens configurable
+para evitar saturar o contexto dos modelos locais.
+"""
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+EXTENSIONS_ACEPTADAS = ["txt", "md", "pdf"]
+TOKENS_POR_PALABRA = 1.3  # Estimación conservadora para español/galego
+
+
+def estimar_tokens(texto: str) -> int:
+    """Estima o número de tokens dun texto (aproximación simple)."""
+    palabras = len(texto.split())
+    return int(palabras * TOKENS_POR_PALABRA)
+
+
+def _extraer_texto_pdf(contenido: bytes) -> str:
+    """Extrae o texto dun PDF usando pypdf."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise RuntimeError(
+            "pypdf non está instalado. Executa: pip install pypdf"
+        )
+    try:
+        from io import BytesIO
+
+        lector = PdfReader(BytesIO(contenido))
+        lineas = []
+        for pagina in lector.pages:
+            texto = pagina.extract_text()
+            if texto:
+                lineas.append(texto.strip())
+        return "\n\n".join(lineas)
+    except Exception as e:
+        logger.error("Error ao extraer texto do PDF: %s", e)
+        raise RuntimeError(f"Non se puido ler o PDF: {e}")
+
+
+def _limpiar_texto(texto: str) -> str:
+    """Limpa o texto: colapsa espazos e saltos de liña excesivos."""
+    texto = re.sub(r"[ \t]+", " ", texto)
+    texto = re.sub(r"\n{3,}", "\n\n", texto)
+    return texto.strip()
+
+
+def truncar_texto(texto: str, max_tokens: int) -> tuple[str, bool]:
+    """Trunca o texto a un máximo de tokens aproximado.
+
+    Devolve (texto_truncado, foi_truncado).
+    """
+    if estimar_tokens(texto) <= max_tokens:
+        return texto, False
+    max_palabras = int(max_tokens / TOKENS_POR_PALABRA)
+    palabras = texto.split()
+    truncado = " ".join(palabras[:max_palabras])
+    return truncado + "\n\n[... documento truncado ...]", True
+
+
+def procesar_documento(archivo: Any, max_tokens: int = 2000) -> dict[str, Any]:
+    """Procesa un ficheiro subido e devolve metadatos + texto.
+
+    Devolve un dict con: nome, extension, tamanho_bytes, tokens_estimados,
+    foi_truncado, texto.
+    """
+    if archivo is None:
+        return {}
+
+    nome = getattr(archivo, "name", "descoñecido")
+    extension = Path(nome).suffix.lower().lstrip(".")
+    if extension not in EXTENSIONS_ACEPTADAS:
+        raise ValueError(
+            f"Extensión non soportada: .{extension}. "
+            f"Aceptadas: {', '.join(EXTENSIONS_ACEPTADAS)}"
+        )
+
+    contenido = archivo.read() if hasattr(archivo, "read") else bytes(archivo)
+    tamanho = len(contenido)
+
+    if extension == "pdf":
+        texto_crudo = _extraer_texto_pdf(contenido)
+    else:
+        texto_crudo = contenido.decode("utf-8", errors="replace")
+
+    texto_limpio = _limpiar_texto(texto_crudo)
+    texto_truncado, foi_truncado = truncar_texto(texto_limpio, max_tokens)
+    tokens = estimar_tokens(texto_truncado)
+
+    return {
+        "nome": nome,
+        "extension": extension,
+        "tamanho_bytes": tamanho,
+        "tokens_estimados": tokens,
+        "foi_truncado": foi_truncado,
+        "texto": texto_truncado,
+    }
