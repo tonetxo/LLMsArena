@@ -72,11 +72,14 @@ def generar_respuesta(
     tokens: int,
     personalidad: str = "Por defecto",
     documento: str = "",
+    imaxes: list[str] | None = None,
+    num_ctx: int = 4096,
 ) -> str:
     """Xera unha resposta do modelo de debate coa personalidade indicada.
 
     Se se fornece un documento de referencia, insírese ao inicio do historial
-    como contexto para o debate.
+    como contexto para o debate. Se se fornecen imaxes (base64), pásanse ao
+    modelo; só os modelos con visión poden procesalas.
     """
     historial_texto = ""
     if documento.strip():
@@ -98,11 +101,15 @@ def generar_respuesta(
         template, modelo=modelo, historial=historial_texto, target_words=target_words,
     )
 
+    mensaxe_ollama = {"role": "user", "content": prompt_final}
+    if imaxes:
+        mensaxe_ollama["images"] = imaxes
+
     try:
         response = ollama.chat(
             model=modelo,
-            messages=[{"role": "user", "content": prompt_final}],
-            options={"temperature": temp, "num_predict": tokens},
+            messages=[mensaxe_ollama],
+            options={"temperature": temp, "num_predict": tokens, "num_ctx": num_ctx},
         )
 
         mensaje = response.get("message", {})
@@ -173,11 +180,13 @@ def ejecutar_turno_debate(
     tokens: int,
     personalidad: str = "Por defecto",
     documento: str = "",
+    imaxes: list[str] | None = None,
+    num_ctx: int = 4096,
 ) -> tuple[str, str] | None:
     """Executa un turno de debate e devolve (modelo, resposta) ou None se hai erro."""
     try:
         with st.spinner(f"{modelo} está escribindo..."):
-            res = generar_respuesta(modelo, mensajes, temp, tokens, personalidad, documento)
+            res = generar_respuesta(modelo, mensajes, temp, tokens, personalidad, documento, imaxes, num_ctx)
             if not res or not res.strip():
                 st.warning(f"O modelo {modelo} devolveu unha resposta baleira")
                 logger.warning("O modelo %s devolveu unha resposta baleira", modelo)
@@ -189,6 +198,11 @@ def ejecutar_turno_debate(
             st.error(
                 f"❌ Erro crítico: O modelo {modelo} é demasiado grande para os recursos "
                 f"actuais ou Ollama fallou. Proba cun modelo máis pequeno (ex. 7B ou 8B)."
+            )
+        elif "exceed_context_size_error" in error_msg or "exceeds the available context size" in error_msg:
+            st.error(
+                f"📏 O contexto do debate superou o límite de tokens do modelo {modelo}. "
+                f"Aumenta o tamaño de contexto (num_ctx) no sidebar ou reduce o historial."
             )
         else:
             st.error(f"Erro co modelo {modelo}: {e}")

@@ -27,6 +27,8 @@ ESTADO_KEYS = [
     "tokens",
     "rps_delay",
     "documento_debate",
+    "imaxes_debate",
+    "num_ctx",
 ]
 
 _ESTADO_DEFAULTS = {
@@ -43,6 +45,8 @@ _ESTADO_DEFAULTS = {
     "tokens": lambda: 400,
     "rps_delay": lambda: 0.5,
     "documento_debate": str,
+    "imaxes_debate": list,
+    "num_ctx": lambda: 4096,
 }
 
 

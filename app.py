@@ -15,7 +15,7 @@ import time
 import ollama
 import streamlit as st
 
-from documents import EXTENSIONS_ACEPTADAS, estimar_tokens, procesar_documento
+from documents import EXTENSIONS_ACEPTADAS, EXTENSIONS_IMAXES, estimar_tokens, procesar_documento, procesar_imagen
 from ollama_client import (
     determinar_proximo_modelo,
     ejecutar_turno_debate,
@@ -49,6 +49,9 @@ def inicializar_estado(force: bool = False) -> None:
 
     if "documento_debate" not in st.session_state:
         st.session_state.documento_debate = ""
+
+    if "imaxes_debate" not in st.session_state:
+        st.session_state.imaxes_debate = []
 
     if force or "rps_history" not in st.session_state:
         st.session_state.rps_history = []
@@ -232,6 +235,10 @@ with st.sidebar:
     st.divider()
     temp = st.slider("Temperatura (Debate)", 0.0, 1.0, st.session_state.get("temp", 0.7), key="temp")
     tokens = st.slider("Límite de tokens (Debate)", 50, 2048, st.session_state.get("tokens", 400), key="tokens")
+    num_ctx = st.slider(
+        "Tamaño de contexto (num_ctx)", 2048, 32768, st.session_state.get("num_ctx", 4096),
+        step=2048, key="num_ctx", help="Tokens que o modelo pode ver. Aumenta se o debate supera o límite."
+    )
 
     st.divider()
     rps_delay = st.slider("Atraso animación RPS (segundos)", 0.0, 2.0, st.session_state.get("rps_delay", 0.5), 0.1, key="rps_delay")
@@ -300,6 +307,44 @@ with tab1:
 
     documento = st.session_state.get("documento_debate", "")
 
+    # --- Imaxes de referencia ---
+    with st.expander("🖼️ Imaxes de referencia (opcional)", expanded=False):
+        st.caption(
+            "Sube imaxes (.png, .jpg, .jpeg, .webp, .gif) que os modelos con visión "
+            "poderán consultar durante o debate. Os modelos sen visión ignorarán as imaxes "
+            "ou devolverán erro."
+        )
+        imaxes_subidas = st.file_uploader(
+            "Subir imaxes",
+            type=EXTENSIONS_IMAXES,
+            accept_multiple_files=True,
+            key="file_uploader_imaxes",
+        )
+
+        if imaxes_subidas:
+            novas_imaxes = []
+            for img in imaxes_subidas:
+                try:
+                    info_img = procesar_imagen(img)
+                    novas_imaxes.append(info_img["base64"])
+                    st.success(
+                        f"✅ '{info_img['nome']}' cargado — "
+                        f"{info_img['tamanho_bytes'] // 1024} KB"
+                    )
+                except Exception as e:
+                    st.error(f"Erro ao procesar '{getattr(img, 'name', '?')}': {e}")
+            st.session_state.imaxes_debate = novas_imaxes
+        elif st.session_state.get("imaxes_debate"):
+            st.info(
+                f"🖼️ {len(st.session_state.imaxes_debate)} imaxe(s) cargada(s). "
+                "Sube outra para substituír."
+            )
+            if st.button("🗑️ Quitar imaxes"):
+                st.session_state.imaxes_debate = []
+                st.rerun()
+
+    imaxes = st.session_state.get("imaxes_debate", []) or None
+
     if not st.session_state.messages:
         tema = st.text_input(
             "¿Sobre que queres que debatan?",
@@ -340,7 +385,7 @@ with tab1:
                     pers = pers_a if proximo == mod_a else pers_b
 
                     resultado = ejecutar_turno_debate(
-                        proximo, st.session_state.messages, temp, tokens, pers, documento
+                        proximo, st.session_state.messages, temp, tokens, pers, documento, imaxes, num_ctx
                     )
                     if resultado:
                         modelo, res = resultado
@@ -361,7 +406,7 @@ with tab1:
                     pers = pers_a if proximo == mod_a else pers_b
 
                     resultado = ejecutar_turno_debate(
-                        proximo, st.session_state.messages, temp, tokens, pers, documento
+                        proximo, st.session_state.messages, temp, tokens, pers, documento, imaxes, num_ctx
                     )
                     if resultado:
                         modelo, res = resultado

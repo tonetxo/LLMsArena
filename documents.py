@@ -1,9 +1,11 @@
 """Carga e procesamento de documentos de referencia para o debate.
 
-Soporta .txt, .md e .pdf. O texto trúncase a un límite de tokens configurable
-para evitar saturar o contexto dos modelos locais.
+Soporta .txt, .md, .pdf (texto) e imaxes .png, .jpg, .jpeg, .webp, .gif.
+O texto trúncase a un límite de tokens configurable para evitar saturar
+o contexto dos modelos locais.
 """
 
+import base64
 import logging
 import re
 from pathlib import Path
@@ -12,6 +14,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 EXTENSIONS_ACEPTADAS = ["txt", "md", "pdf"]
+EXTENSIONS_IMAXES = ["png", "jpg", "jpeg", "webp", "gif"]
 TOKENS_POR_PALABRA = 1.3  # Estimación conservadora para español/galego
 
 
@@ -100,4 +103,34 @@ def procesar_documento(archivo: Any, max_tokens: int = 2000) -> dict[str, Any]:
         "tokens_estimados": tokens,
         "foi_truncado": foi_truncado,
         "texto": texto_truncado,
+    }
+
+
+def procesar_imagen(archivo: Any) -> dict[str, Any]:
+    """Procesa un ficheiro de imaxe e devolve metadatos + base64.
+
+    Devolve un dict con: nome, extension, tamanho_bytes, base64 (str).
+    O base64 é o formato que espera ollama.chat no campo 'images'.
+    """
+    if archivo is None:
+        return {}
+
+    nome = getattr(archivo, "name", "descoñecido")
+    extension = Path(nome).suffix.lower().lstrip(".")
+    if extension not in EXTENSIONS_IMAXES:
+        raise ValueError(
+            f"Extensión de imaxe non soportada: .{extension}. "
+            f"Aceptadas: {', '.join(EXTENSIONS_IMAXES)}"
+        )
+
+    contenido = archivo.read() if hasattr(archivo, "read") else bytes(archivo)
+    tamanho = len(contenido)
+
+    b64 = base64.b64encode(contenido).decode("ascii")
+
+    return {
+        "nome": nome,
+        "extension": extension,
+        "tamanho_bytes": tamanho,
+        "base64": b64,
     }
