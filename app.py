@@ -118,84 +118,130 @@ with st.sidebar:
     get_custom_personalidades()
 
     with st.expander("Crear nova personalidade"):
-        nombre_pers = st.text_input("Nome da personalidade")
+        nombre_pers = st.text_input("Nome da personalidade", key="input_nova_pers_nome")
         desc_simple = st.text_area(
             "Descrición da personalidade (formato libre)",
             placeholder="Exemplo: un hacker ético tranquilo pero con moito coñecemento técnico. Gústache explicar as cousas con exemplos de seguridade informática.",
             height=80,
+            key="input_nova_pers_desc",
         )
         preview = format_personalidad(desc_simple) if desc_simple else ""
         if preview:
             with st.expander("Ver vista previa do prompt"):
                 st.text(preview)
-        if st.button("Gardar Personalidade", disabled=not nombre_pers or not desc_simple):
+
+        def _on_gardar_nova():
+            nome = st.session_state.input_nova_pers_nome
+            desc = st.session_state.input_nova_pers_desc
+            if not nome or not desc:
+                return
             try:
-                nombre_pers = _validar_nome_pers(nombre_pers)
+                nome = _validar_nome_pers(nome)
             except ValueError as e:
-                st.warning(str(e))
-            else:
-                if nombre_pers in PERSONALIDADES or nombre_pers in st.session_state.custom_personalities:
-                    st.warning("Xa existe unha personalidade con ese nome.")
-                else:
-                    st.session_state.custom_personalities[nombre_pers] = format_personalidad(desc_simple)
-                    gardar_custom_personalidades(st.session_state.custom_personalities)
-                    st.success(f"Personalidade '{nombre_pers}' gardada!")
-                    st.rerun()
+                st.session_state._pers_error = str(e)
+                return
+            if nome in PERSONALIDADES or nome in st.session_state.custom_personalities:
+                st.session_state._pers_error = "Xa existe unha personalidade con ese nome."
+                return
+            st.session_state.custom_personalities[nome] = format_personalidad(desc)
+            gardar_custom_personalidades(st.session_state.custom_personalities)
+            st.session_state.input_nova_pers_nome = ""
+            st.session_state.input_nova_pers_desc = ""
+            st.session_state._pers_ok = f"Personalidade '{nome}' gardada!"
+
+        if st.session_state.get("_pers_error"):
+            st.warning(st.session_state._pers_error)
+            del st.session_state["_pers_error"]
+        if st.session_state.get("_pers_ok"):
+            st.success(st.session_state._pers_ok)
+            del st.session_state["_pers_ok"]
+
+        st.button(
+            "Gardar Personalidade",
+            disabled=not nombre_pers or not desc_simple,
+            on_click=_on_gardar_nova,
+        )
 
     if st.session_state.custom_personalities:
         st.write("**Personalidades gardadas:**")
         for nome in list(st.session_state.custom_personalities.keys()):
             col1, col2 = st.columns([4, 1])
             with col1:
-                if st.button(f"✏️ {nome}", key=f"edit_{nome}"):
-                    st.session_state.edit_pers_nome = nome
-                    st.session_state.edit_pers_desc = st.session_state.custom_personalities[nome]
-                    st.rerun()
+
+                def _on_edit(n=nome):
+                    st.session_state.edit_pers_nome = n
+                    st.session_state.edit_pers_desc = st.session_state.custom_personalities[n]
+                    st.session_state.edit_nome_input = n
+                    st.session_state.edit_desc_area = st.session_state.custom_personalities[n]
+
+                st.button(f"✏️ {nome}", key=f"edit_{nome}", on_click=_on_edit)
             with col2:
-                if st.button("🗑️", key=f"del_{nome}"):
-                    del st.session_state.custom_personalities[nome]
+
+                def _on_del(n=nome):
+                    del st.session_state.custom_personalities[n]
                     gardar_custom_personalidades(st.session_state.custom_personalities)
-                    if st.session_state.get("edit_pers_nome") == nome:
+                    if st.session_state.get("edit_pers_nome") == n:
                         st.session_state.pop("edit_pers_nome", None)
                         st.session_state.pop("edit_pers_desc", None)
-                    st.rerun()
+                        st.session_state.pop("edit_nome_input", None)
+                        st.session_state.pop("edit_desc_area", None)
+
+                st.button("🗑️", key=f"del_{nome}", on_click=_on_del)
 
     if st.session_state.get("edit_pers_nome"):
         st.divider()
         st.write(f"**Editando: {st.session_state.edit_pers_nome}**")
-        edit_nome = st.text_input("Nome", key="edit_nome_input", value=st.session_state.edit_pers_nome)
-        edit_desc = st.text_area("Descrición completa", key="edit_desc_area", value=st.session_state.edit_pers_desc, height=150)
+        edit_nome = st.text_input("Nome", key="edit_nome_input")
+        edit_desc = st.text_area("Descrición completa", key="edit_desc_area", height=150)
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("Gardar cambios"):
+
+            def _on_gardar_cambios():
                 old_nome = st.session_state.edit_pers_nome
+                new_nome = st.session_state.edit_nome_input
+                desc = st.session_state.edit_desc_area
                 try:
-                    new_nome = _validar_nome_pers(edit_nome)
+                    new_nome = _validar_nome_pers(new_nome)
                 except ValueError as e:
-                    st.warning(str(e))
+                    st.session_state._edit_error = str(e)
+                    return
+                if new_nome == old_nome:
+                    st.session_state.custom_personalities[new_nome] = desc
+                    gardar_custom_personalidades(st.session_state.custom_personalities)
+                    st.session_state.pop("edit_pers_nome", None)
+                    st.session_state.pop("edit_pers_desc", None)
+                    st.session_state.pop("edit_nome_input", None)
+                    st.session_state.pop("edit_desc_area", None)
+                    st.session_state._edit_ok = "Gardado!"
+                elif new_nome in PERSONALIDADES or new_nome in st.session_state.custom_personalities:
+                    st.session_state._edit_error = "Xa existe unha personalidade con ese nome."
                 else:
-                    if new_nome == old_nome:
-                        st.session_state.custom_personalities[new_nome] = edit_desc
-                        gardar_custom_personalidades(st.session_state.custom_personalities)
-                        st.success("Gardado!")
-                        st.session_state.pop("edit_pers_nome", None)
-                        st.session_state.pop("edit_pers_desc", None)
-                        st.rerun()
-                    elif new_nome in PERSONALIDADES or new_nome in st.session_state.custom_personalities:
-                        st.warning("Xa existe unha personalidade con ese nome.")
-                    else:
-                        del st.session_state.custom_personalities[old_nome]
-                        st.session_state.custom_personalities[new_nome] = edit_desc
-                        gardar_custom_personalidades(st.session_state.custom_personalities)
-                        st.success("Gardado!")
-                        st.session_state.pop("edit_pers_nome", None)
-                        st.session_state.pop("edit_pers_desc", None)
-                        st.rerun()
+                    del st.session_state.custom_personalities[old_nome]
+                    st.session_state.custom_personalities[new_nome] = desc
+                    gardar_custom_personalidades(st.session_state.custom_personalities)
+                    st.session_state.pop("edit_pers_nome", None)
+                    st.session_state.pop("edit_pers_desc", None)
+                    st.session_state.pop("edit_nome_input", None)
+                    st.session_state.pop("edit_desc_area", None)
+                    st.session_state._edit_ok = "Gardado!"
+
+            if st.session_state.get("_edit_error"):
+                st.warning(st.session_state["_edit_error"])
+                del st.session_state["_edit_error"]
+            if st.session_state.get("_edit_ok"):
+                st.success(st.session_state["_edit_ok"])
+                del st.session_state["_edit_ok"]
+
+            st.button("Gardar cambios", on_click=_on_gardar_cambios)
         with col2:
-            if st.button("Cancelar"):
+
+            def _on_cancelar():
                 st.session_state.pop("edit_pers_nome", None)
                 st.session_state.pop("edit_pers_desc", None)
-                st.rerun()
+                st.session_state.pop("edit_nome_input", None)
+                st.session_state.pop("edit_desc_area", None)
+
+            st.button("Cancelar", on_click=_on_cancelar)
 
     st.divider()
     st.subheader("💾 Estado")
