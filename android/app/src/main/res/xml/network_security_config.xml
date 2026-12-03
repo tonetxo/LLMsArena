@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permítese HTTP sen cifrar para conectar cun Ollama local na rede doméstica
+     (ex. http://192.168.1.10:11434). Ollama Cloud usa sempre HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

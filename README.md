@@ -23,6 +23,10 @@ Enfrenta a dos modelos en una discusión estructurada.
     *   Simulación rápida de múltiples rondas (ej. 100 partidas seguidas).
 *   **Estadísticas:** Marcador en tiempo real y descarga de resultados en `.csv` para análisis.
 
+### 3. 📱 App Android
+App nativa en Kotlin + Jetpack Compose en [`android/`](android/README.md). Funciona con
+**Ollama Cloud** (sin PC, con API key) o con tu Ollama local a través de la red.
+
 ## Tecnologías Utilizadas
 
 *   **Lenguaje:** Python 3.12
