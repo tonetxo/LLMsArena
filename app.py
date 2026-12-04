@@ -19,11 +19,12 @@ import llamacpp_client
 
 from documents import EXTENSIONS_ACEPTADAS, EXTENSIONS_IMAXES, estimar_tokens, procesar_documento, procesar_imagen
 from ollama_client import (
-    determinar_proximo_modelo,
+    determinar_proximo_lado,
     ejecutar_turno_debate,
     generar_jugada_ppt,
     get_model_index,
     get_personalidad_index,
+    nome_participante,
     obtener_modelos,
 )
 from personalidades import (
@@ -305,6 +306,30 @@ with st.sidebar:
 
 st.markdown("# ⚔️ Debate con Modelos Locais ⚔️")
 
+def executar_seguinte_turno() -> bool:
+    """Fai falar ao seguinte lado do debate e garda a resposta. Devolve se tivo éxito.
+
+    As quendas van por lado (A/B), non por nome de modelo, para que funcione
+    cando os dous lados usan o mesmo modelo.
+    """
+    mensaxes = st.session_state.messages
+    lado = determinar_proximo_lado(mensaxes, mod_a, mod_b)
+    modelo = mod_a if lado == "A" else mod_b
+    pers = pers_a if lado == "A" else pers_b
+    nome = nome_participante(lado, mod_a, mod_b)
+    resultado = ejecutar_turno_debate(
+        modelo, mensaxes, temp, tokens, pers,
+        st.session_state.get("documento_debate", ""),
+        st.session_state.get("imaxes_debate", []),
+        num_ctx, nome,
+    )
+    if not resultado:
+        return False
+    mensaxes.append({"role": nome, "lado": lado, "content": resultado[1], "personalidad": pers})
+    gardar_estado()
+    return True
+
+
 def avisar_contexto_documento(tokens_doc: int) -> None:
     """Avisa se o documento máis o historial non caben no contexto de Ollama (num_ctx)."""
     num_ctx = st.session_state.get("num_ctx", 4096)
@@ -452,19 +477,7 @@ with tab1:
                 if not st.session_state.messages:
                     st.warning("⚠️ Non hai mensaxes para continuar o debate.")
                 else:
-                    ultimo_rol = st.session_state.messages[-1]["role"]
-                    proximo = determinar_proximo_modelo(ultimo_rol, mod_a, mod_b)
-                    pers = pers_a if proximo == mod_a else pers_b
-
-                    resultado = ejecutar_turno_debate(
-                        proximo, st.session_state.messages, temp, tokens, pers, documento, imaxes, num_ctx
-                    )
-                    if resultado:
-                        modelo, res = resultado
-                        st.session_state.messages.append(
-                            {"role": modelo, "content": res, "personalidad": pers}
-                        )
-                        gardar_estado()
+                    if executar_seguinte_turno():
                         st.rerun()
 
         with col2:
@@ -473,20 +486,7 @@ with tab1:
                     if not st.session_state.messages:
                         logger.warning("Autorreproducir detido: mensaxes baleiras")
                         break
-                    ultimo_rol = st.session_state.messages[-1]["role"]
-                    proximo = determinar_proximo_modelo(ultimo_rol, mod_a, mod_b)
-                    pers = pers_a if proximo == mod_a else pers_b
-
-                    resultado = ejecutar_turno_debate(
-                        proximo, st.session_state.messages, temp, tokens, pers, documento, imaxes, num_ctx
-                    )
-                    if resultado:
-                        modelo, res = resultado
-                        st.session_state.messages.append(
-                            {"role": modelo, "content": res, "personalidad": pers}
-                        )
-                        gardar_estado()
-                    else:
+                    if not executar_seguinte_turno():
                         break
                 st.rerun()
 
@@ -561,18 +561,14 @@ with tab2:
                 time.sleep(0.05)
 
             try:
-                jugada_a = generar_jugada_ppt(
-                    mod_a, st.session_state.rps_history, mod_b
-                )
+                jugada_a = generar_jugada_ppt(mod_a, st.session_state.rps_history, "A")
                 for _ in range(8):
                     placeholder_a.markdown(render_icon(jugada_a, "animating"), unsafe_allow_html=True)
                     rand_b = random.choice(ICONS_ANIM)
                     placeholder_b.markdown(render_icon(rand_b, "animating"), unsafe_allow_html=True)
                     time.sleep(0.05)
 
-                jugada_b = generar_jugada_ppt(
-                    mod_b, st.session_state.rps_history, mod_a
-                )
+                jugada_b = generar_jugada_ppt(mod_b, st.session_state.rps_history, "B")
             except Exception as e:
                 st.error(f"Erro ao xerar xogadas: {e}")
                 st.rerun()

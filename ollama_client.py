@@ -112,8 +112,12 @@ def generar_respuesta(
     documento: str = "",
     imaxes: list[str] | None = None,
     num_ctx: int = 4096,
+    nome: str | None = None,
 ) -> str:
     """Xera unha resposta do modelo de debate coa personalidade indicada.
+
+    `nome` é como se chama ao participante no prompt (por defecto o modelo);
+    distíngueos cando A e B usan o mesmo modelo.
 
     Se se fornece un documento de referencia, insírese ao inicio do historial
     como contexto para o debate. Se se fornecen imaxes (base64), pásanse ao
@@ -136,7 +140,7 @@ def generar_respuesta(
         custom = st.session_state.get("custom_personalities", {})
         template = custom.get(personalidad, PERSONALIDADES["Por defecto"])
     prompt_final = render_personalidad(
-        template, modelo=modelo, historial=historial_texto, target_words=target_words,
+        template, modelo=nome or modelo, historial=historial_texto, target_words=target_words,
     )
 
     try:
@@ -159,13 +163,13 @@ def generar_respuesta(
 def generar_jugada_ppt(
     modelo: str,
     historial: list[dict[str, Any]],
-    rol_oponente: str,
+    lado: str,
 ) -> str:
     """Pídelle ao modelo unha xogada de Pedra, Papel ou Tijera analizando o historial.
 
     O prompt ao modelo manténse en español para mellor rendemento do LLM.
     """
-    historial_texto = construir_historial_rps(modelo, rol_oponente, historial)
+    historial_texto = construir_historial_rps(lado, historial)
 
     prompt_sistema = (
         f"Estás jugando a Piedra, Papel o Tijera. Tu objetivo es GANAR. "
@@ -200,11 +204,14 @@ def ejecutar_turno_debate(
     documento: str = "",
     imaxes: list[str] | None = None,
     num_ctx: int = 4096,
+    nome: str | None = None,
 ) -> tuple[str, str] | None:
     """Executa un turno de debate e devolve (modelo, resposta) ou None se hai erro."""
     try:
         with st.spinner(f"{modelo} está escribindo..."):
-            res = generar_respuesta(modelo, mensajes, temp, tokens, personalidad, documento, imaxes, num_ctx)
+            res = generar_respuesta(
+                modelo, mensajes, temp, tokens, personalidad, documento, imaxes, num_ctx, nome
+            )
             if not res or not res.strip():
                 st.warning(f"O modelo {modelo} devolveu unha resposta baleira")
                 logger.warning("O modelo %s devolveu unha resposta baleira", modelo)
@@ -234,13 +241,28 @@ def ejecutar_turno_debate(
         return None
 
 
-def determinar_proximo_modelo(ultimo_rol: str, mod_a: str, mod_b: str) -> str:
-    """Determina que modelo debe falar a continuación no debate."""
-    if ultimo_rol == "Usuario" or ultimo_rol == mod_b:
-        return mod_a
-    elif ultimo_rol == mod_a:
-        return mod_b
-    return mod_a
+def nome_participante(lado: str, mod_a: str, mod_b: str) -> str:
+    """Nome co que aparece un lado no debate: o modelo, co lado se A e B coinciden."""
+    modelo = mod_a if lado == "A" else mod_b
+    return f"{modelo} ({lado})" if mod_a == mod_b else modelo
+
+
+def _lado_mensaxe(msg: dict[str, Any], mod_a: str, mod_b: str) -> str | None:
+    """Lado (A/B) dunha mensaxe; infíreo do rol nas mensaxes antigas sen 'lado'."""
+    if msg.get("lado"):
+        return msg["lado"]
+    if msg["role"] == mod_a:
+        return "A"
+    if msg["role"] == mod_b:
+        return "B"
+    return None
+
+
+def determinar_proximo_lado(mensaxes: list[dict[str, Any]], mod_a: str, mod_b: str) -> str:
+    """Determina que lado (A ou B) fala a continuación: alterna, e A tras o usuario."""
+    if not mensaxes or mensaxes[-1]["role"] == "Usuario":
+        return "A"
+    return "B" if _lado_mensaxe(mensaxes[-1], mod_a, mod_b) == "A" else "A"
 
 
 def get_personalidad_index(lista: list[str], pers: str) -> int:

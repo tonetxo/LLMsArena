@@ -42,31 +42,15 @@ def generar_csv_rps(historial: list[dict[str, Any]]) -> str:
     return "\n".join(csv_lines)
 
 
-def construir_historial_rps(
-    modelo: str, rol_oponente: str, historial: list[dict[str, Any]]
-) -> str:
-    """Constrúe o historial de partidas para o prompt do modelo.
+def construir_historial_rps(lado: str, historial: list[dict[str, Any]]) -> str:
+    """Constrúe o historial de partidas para o prompt do xogador do lado indicado.
 
-    O texto vai en español para manter a coherencia co prompt RPS do LLM.
+    Vai por lado (A/B) e non por nome de modelo, para que funcione cando os
+    dous xogadores usan o mesmo modelo. O texto vai en español para o LLM.
     """
-    lineas = []
-    for h in historial[-10:]:
-        if "Model_A" in h:
-            jug_propia = (
-                h["Move_A"]
-                if h["Model_A"] == modelo
-                else (h["Move_B"] if h["Model_B"] == modelo else "?")
-            )
-            jug_oponente = (
-                h["Move_A"]
-                if h["Model_A"] == rol_oponente
-                else (h["Move_B"] if h["Model_B"] == rol_oponente else "?")
-            )
-        else:
-            jug_propia = "?"
-            jug_oponente = "?"
-
-        lineas.append(
-            f"- Ronda: {modelo} sacó {jug_propia}, Oponente sacó {jug_oponente}"
-        )
+    propia, rival = ("Move_A", "Move_B") if lado == "A" else ("Move_B", "Move_A")
+    lineas = [
+        f"- Ronda: Tú sacaste {h.get(propia, '?')}, Oponente sacó {h.get(rival, '?')}"
+        for h in historial[-10:]
+    ]
     return "\n".join(lineas) + "\n" if lineas else ""

@@ -67,10 +67,12 @@ sidebar plus two tabs (Debate, Pedra Papel Tijera). Logic lives in flat modules 
 
 ### Debate state model
 
-`st.session_state.messages` is a list of `{"role", "content", "personalidad"?}` where `role` is
-either `"Usuario"` or **the model name itself**. Turn order is derived from the last role
-(`determinar_proximo_modelo`), so choosing the same model for A and B breaks alternation.
-Personality per side comes from `pers_a`/`pers_b`.
+`st.session_state.messages` is a list of `{"role", "content", "lado"?, "personalidad"?}`.
+`role` is `"Usuario"` or the participant name from `nome_participante()`: the model name, or
+`"<model> (A)"`/`"<model> (B)"` when both sides use the same model. Turn order goes by `lado`
+(`determinar_proximo_lado`), never by model name; messages from old saves without `lado` have it
+inferred from `role`. The same rule applies to RPS: `construir_historial_rps` reads moves by side
+(`Move_A`/`Move_B`), not by `Model_A`/`Model_B`.
 
 ### Streamlit gotchas in this codebase
 
