@@ -305,6 +305,18 @@ with st.sidebar:
 
 st.markdown("# ⚔️ Debate con Modelos Locais ⚔️")
 
+def avisar_contexto_documento(tokens_doc: int) -> None:
+    """Avisa se o documento máis o historial non caben no contexto de Ollama (num_ctx)."""
+    num_ctx = st.session_state.get("num_ctx", 4096)
+    marxe = st.session_state.get("tokens", 400) + 1000  # resposta + prompt + historial
+    if tokens_doc + marxe > num_ctx:
+        st.warning(
+            f"📏 O documento ({tokens_doc} tokens) non cabe no contexto de Ollama "
+            f"(num_ctx = {num_ctx}). Sobe o tamaño de contexto no sidebar a polo menos "
+            f"{tokens_doc + marxe}. Nos modelos llama.cpp o contexto vén do preset do servidor."
+        )
+
+
 tab1, tab2 = st.tabs(["🗣️ Debate", "🎮 Pedra Papel Tijera"])
 
 # ==========================================
@@ -321,10 +333,11 @@ with tab1:
     with st.expander("📎 Documento de referencia (opcional)", expanded=False):
         st.caption(
             "Sube un documento (.txt, .md, .pdf) que os modelos poderán consultar durante o debate. "
-            "Recoméndase un máximo de 2000-4000 tokens (~5-10 páxinas) para non saturar o contexto."
+            "O documento envíase enteiro aos modelos en cada quenda: ten que caber no "
+            "contexto do modelo xunto co historial do debate."
         )
         max_tokens_doc = st.slider(
-            "Límite de tokens do documento", 500, 8000, 2000, step=500,
+            "Límite de tokens do documento", 500, 32000, 2000, step=500,
             key="max_tokens_doc",
         )
         archivo_subido = st.file_uploader(
@@ -342,11 +355,16 @@ with tab1:
                     f"{info['tokens_estimados']} tokens estimados"
                 )
                 if info["foi_truncado"]:
+                    porcentaxe = 100 * info["tokens_estimados"] // info["tokens_orixinais"]
                     st.warning(
-                        f"⚠️ O documento truncouse a {max_tokens_doc} tokens para axustarse ao límite."
+                        f"⚠️ Só se usa o {porcentaxe}% do documento: ten uns "
+                        f"{info['tokens_orixinais']} tokens e o límite é {max_tokens_doc}. "
+                        f"Sube o límite para usalo enteiro."
                     )
-                with st.expander("Ver texto extraído"):
-                    st.text(info["texto"][:2000] + ("..." if len(info["texto"]) > 2000 else ""))
+                avisar_contexto_documento(info["tokens_estimados"])
+                with st.expander("Ver texto extraído (o que reciben os modelos)"):
+                    with st.container(height=400):
+                        st.text(info["texto"])
             except Exception as e:
                 st.error(f"Erro ao procesar o documento: {e}")
                 st.session_state.documento_debate = ""

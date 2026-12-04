@@ -71,7 +71,7 @@ def procesar_documento(archivo: Any, max_tokens: int = 2000) -> dict[str, Any]:
     """Procesa un ficheiro subido e devolve metadatos + texto.
 
     Devolve un dict con: nome, extension, tamanho_bytes, tokens_estimados,
-    foi_truncado, texto.
+    tokens_orixinais, foi_truncado, texto.
     """
     if archivo is None:
         return {}
@@ -101,6 +101,7 @@ def procesar_documento(archivo: Any, max_tokens: int = 2000) -> dict[str, Any]:
         "extension": extension,
         "tamanho_bytes": tamanho,
         "tokens_estimados": tokens,
+        "tokens_orixinais": estimar_tokens(texto_limpio),
         "foi_truncado": foi_truncado,
         "texto": texto_truncado,
     }
