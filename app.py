@@ -25,6 +25,7 @@ from ollama_client import (
     get_model_index,
     get_personalidad_index,
     nome_participante,
+    liberar_toda_vram,
     obtener_modelos,
 )
 from personalidades import (
@@ -294,6 +295,33 @@ with st.sidebar:
             "servidor). Aumenta se o debate supera o límite."
         ),
     )
+
+    st.divider()
+    st.toggle(
+        "Manter modelos cargados entre quendas",
+        value=st.session_state.get("manter_cargados", False),
+        key="manter_cargados",
+        help=(
+            "Máis rápido (non recarga o modelo e reutiliza o documento xa procesado), "
+            "sobre todo co mesmo modelo nos dous lados. Desactivado, cada modelo "
+            "descárgase tras falar para deixar a VRAM libre."
+        ),
+    )
+
+    def _on_liberar_vram() -> None:
+        descargados = liberar_toda_vram()
+        st.session_state._vram_msg = (
+            f"Descargados: {', '.join(descargados)}" if descargados
+            else "Non había modelos cargados."
+        )
+
+    st.button(
+        "🧹 Liberar VRAM agora",
+        on_click=_on_liberar_vram,
+        help="Descarga todos os modelos de Ollama e llama.cpp, tamén os doutras aplicacións.",
+    )
+    if msg := st.session_state.pop("_vram_msg", None):
+        st.caption(msg)
 
     st.divider()
     rps_delay = st.slider("Atraso animación RPS (segundos)", 0.0, 2.0, st.session_state.get("rps_delay", 0.5), 0.1, key="rps_delay")

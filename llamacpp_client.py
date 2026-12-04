@@ -126,3 +126,21 @@ def liberar_modelo(modelo: str) -> None:
         logger.warning("llama.cpp tardou demasiado en descargar %s", id_modelo)
     except (httpx.HTTPError, ValueError) as e:
         logger.debug("Non se puido descargar %s de llama.cpp: %s", id_modelo, e)
+
+
+def liberar_cargados() -> list[str]:
+    """Descarga todos os modelos que o router teña en memoria. Devolve os descargados."""
+    try:
+        resposta = httpx.get(f"{LLAMACPP_URL}/v1/models", timeout=_TIMEOUT_LISTADO)
+        datos = resposta.json().get("data", [])
+    except (httpx.HTTPError, ValueError) as e:
+        logger.info("llama.cpp non dispoñible: %s", e)
+        return []
+    # "sleeping" xa liberou a VRAM; "loading" descárgase igual para cortar a carga
+    cargados = [
+        f"{PREFIXO}{m['id']}" for m in datos
+        if (m.get("status") or {}).get("value") in ("loaded", "loading")
+    ]
+    for modelo in cargados:
+        liberar_modelo(modelo)
+    return cargados

@@ -103,6 +103,24 @@ def _chat(
     return mensaje.get("content", "") or "", mensaje.get("thinking", "") or ""
 
 
+def _liberar_tras_quenda(modelo: str) -> None:
+    """Descarga o modelo tras usalo, salvo que se pedise mantelos cargados."""
+    if not st.session_state.get("manter_cargados", False):
+        liberar_modelo(modelo)
+
+
+def liberar_toda_vram() -> list[str]:
+    """Descarga todos os modelos cargados en Ollama e llama.cpp. Devolve os descargados."""
+    try:
+        cargados = [m.model for m in ollama.ps().models if m.model]
+    except Exception as e:
+        logger.info("Non se puido consultar Ollama: %s", e)
+        cargados = []
+    for modelo in cargados:
+        liberar_modelo(modelo)
+    return cargados + llamacpp_client.liberar_cargados()
+
+
 def generar_respuesta(
     modelo: str,
     mensajes_contexto: list[dict[str, Any]],
@@ -157,7 +175,7 @@ def generar_respuesta(
         logger.error("Error en generar_respuesta para %s: %s", modelo, e)
         raise  # ejecutar_turno_debate mostra o erro concreto na UI
     finally:
-        liberar_modelo(modelo)
+        _liberar_tras_quenda(modelo)
 
 
 def generar_jugada_ppt(
@@ -192,7 +210,7 @@ def generar_jugada_ppt(
         logger.warning("Fallback a xogada aleatoria para %s: %s", modelo, e)
         return random.choice(OPCIONES)
     finally:
-        liberar_modelo(modelo)
+        _liberar_tras_quenda(modelo)
 
 
 def ejecutar_turno_debate(

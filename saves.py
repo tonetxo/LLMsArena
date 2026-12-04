@@ -29,6 +29,7 @@ ESTADO_KEYS = [
     "documento_debate",
     "imaxes_debate",
     "num_ctx",
+    "manter_cargados",
 ]
 
 _ESTADO_DEFAULTS = {
@@ -47,6 +48,7 @@ _ESTADO_DEFAULTS = {
     "documento_debate": str,
     "imaxes_debate": list,
     "num_ctx": lambda: 4096,
+    "manter_cargados": lambda: False,
 }
 
 

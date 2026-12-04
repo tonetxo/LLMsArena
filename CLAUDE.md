@@ -42,9 +42,10 @@ sidebar plus two tabs (Debate, Pedra Papel Tijera). Logic lives in flat modules 
 - `ollama_client.py` — despite the name, the backend-agnostic layer: `_chat()` dispatches to
   Ollama or to `llamacpp_client` by model name. `generar_respuesta` builds one flat prompt (optional
   reference document + whole history as `role: content` lines) rendered through a personality
-  template and sent as a single `user` message; images go in the `images` field. After **every**
-  call it runs `ollama stop <model>` in a detached subprocess (`liberar_modelo`) to free VRAM, so
-  models reload each turn — intentional, for small GPUs. Model names are regex-validated before
+  template and sent as a single `user` message; images go in the `images` field. After each call
+  `_liberar_tras_quenda` unloads the model (`ollama stop` / llama.cpp unload) to free VRAM, unless
+  the sidebar toggle `manter_cargados` is on. `liberar_toda_vram()` (sidebar button) unloads
+  everything loaded in both backends. Model names are regex-validated before
   reaching the subprocess. Empty `content` falls back to the `thinking` field (reasoning models).
   `generar_respuesta` re-raises errors so `ejecutar_turno_debate` can show a specific message.
 - `llamacpp_client.py` — llama-server via its OpenAI-compatible HTTP API (`httpx`). Its models
@@ -59,8 +60,9 @@ sidebar plus two tabs (Debate, Pedra Papel Tijera). Logic lives in flat modules 
 - `saves.py` — named snapshots of session state in `saves/<name>.json`. Only keys listed in
   `ESTADO_KEYS` are persisted; **a new piece of state that should survive save/load must be added
   to both `ESTADO_KEYS` and `_ESTADO_DEFAULTS`**. Names are validated against path traversal.
-- `documents.py` — reference docs (.txt/.md/.pdf) truncated by a word-based token estimate
-  (1.3 tokens/word); images converted to base64 for Ollama.
+- `documents.py` — reference docs (.txt/.md/.pdf) truncated by a character-based token estimate
+  (`CHARS_POR_TOKEN = 3.5`, measured with Qwen and Gemma tokenizers; words were too unstable);
+  images converted to base64.
 - `rps.py` — pure game logic, CSV export, and the Spanish history text fed to the RPS prompt
   (last 10 rounds).
 - `styles.py` — one big `CUSTOM_CSS` string (vintage/parchment theme) injected via `st.markdown`.

@@ -7,6 +7,7 @@ o contexto dos modelos locais.
 
 import base64
 import logging
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -15,13 +16,15 @@ logger = logging.getLogger(__name__)
 
 EXTENSIONS_ACEPTADAS = ["txt", "md", "pdf"]
 EXTENSIONS_IMAXES = ["png", "jpg", "jpeg", "webp", "gif"]
-TOKENS_POR_PALABRA = 1.3  # Estimación conservadora para español/galego
+# Medido cos tokenizadores de Qwen e Gemma: 3,55-4,3 caracteres/token en español
+# e galego. Por caracteres é moito máis estable que por palabras (1,35-2,1
+# tokens/palabra segundo o texto). 3,5 é conservador: sobreestima lixeiramente.
+CHARS_POR_TOKEN = 3.5
 
 
 def estimar_tokens(texto: str) -> int:
-    """Estima o número de tokens dun texto (aproximación simple)."""
-    palabras = len(texto.split())
-    return int(palabras * TOKENS_POR_PALABRA)
+    """Estima o número de tokens dun texto (conservador, por número de caracteres)."""
+    return math.ceil(len(texto) / CHARS_POR_TOKEN)
 
 
 def _extraer_texto_pdf(contenido: bytes) -> str:
@@ -61,10 +64,11 @@ def truncar_texto(texto: str, max_tokens: int) -> tuple[str, bool]:
     """
     if estimar_tokens(texto) <= max_tokens:
         return texto, False
-    max_palabras = int(max_tokens / TOKENS_POR_PALABRA)
-    palabras = texto.split()
-    truncado = " ".join(palabras[:max_palabras])
-    return truncado + "\n\n[... documento truncado ...]", True
+    corte = texto[: int(max_tokens * CHARS_POR_TOKEN)]
+    # Non cortar a metade dunha palabra
+    if " " in corte:
+        corte = corte.rsplit(" ", 1)[0]
+    return corte + "\n\n[... documento truncado ...]", True
 
 
 def procesar_documento(archivo: Any, max_tokens: int = 2000) -> dict[str, Any]:
