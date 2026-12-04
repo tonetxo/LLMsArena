@@ -27,13 +27,13 @@ Enfrenta a dos modelos en una discusión estructurada.
 
 *   **Lenguaje:** Python 3.12
 *   **Frontend:** Streamlit
-*   **Backend IA:** Ollama (librería `ollama` para Python)
+*   **Backend IA:** Ollama (librería `ollama` para Python) e/ou llama.cpp (`llama-server`, API compatible con OpenAI)
 
 ## Instalación y Uso
 
 ### Requisitos Previos
 
-1.  **Ollama**: Debes tener [Ollama](https://ollama.com/) instalado y ejecutándose.
+1.  **Ollama** y/o **llama.cpp**: Debes tener [Ollama](https://ollama.com/) o `llama-server` ejecutándose. Los modelos de llama.cpp aparecen con el prefijo `llama.cpp/` (URL por defecto `http://127.0.0.1:8080`, configurable con la variable `LLAMACPP_URL`; en modo router se listan todos los modelos del servidor).
 2.  **Modelos**: Descarga al menos dos modelos. Ejemplos recomendados:
     ```bash
     ollama pull llama3
@@ -54,7 +54,7 @@ python3 -m venv venv
 source venv/bin/activate  # En Windows: venv\Scripts\activate
 
 # Instalar dependencias
-pip install streamlit ollama
+pip install -r requirements.txt
 ```
 
 ### Ejecutar la Aplicación

@@ -1,4 +1,4 @@
-"""Interacción con modelos Ollama: listado, chat, liberación de VRAM."""
+"""Interacción cos modelos (Ollama e llama.cpp): listado, chat, liberación de VRAM."""
 
 import logging
 import random
@@ -9,6 +9,7 @@ from typing import Any
 import ollama
 import streamlit as st
 
+import llamacpp_client
 from personalidades import PERSONALIDADES, render_personalidad
 from rps import OPCIONES, construir_historial_rps
 
@@ -30,14 +31,21 @@ def _validar_modelo(modelo: str) -> None:
         raise ValueError(f"Nome de modelo non válido: {modelo!r}")
 
 
-@st.cache_data(ttl=60)
-def obtener_modelos() -> list[str]:
-    """Obtén a lista de modelos dispoñibles desde Ollama."""
+def _listar_modelos_ollama() -> list[str]:
+    """Devolve os modelos de Ollama, ou [] se non responde."""
     try:
         respuesta = ollama.list()
         return [m.model for m in respuesta.models if m.model]
-    except Exception:
-        return MODELOS_FALLBACK.copy()
+    except Exception as e:
+        logger.info("Ollama non dispoñible: %s", e)
+        return []
+
+
+@st.cache_data(ttl=60)
+def obtener_modelos() -> list[str]:
+    """Obtén os modelos de Ollama e llama.cpp; usa o fallback se ningún responde."""
+    modelos = _listar_modelos_ollama() + llamacpp_client.listar_modelos()
+    return modelos or MODELOS_FALLBACK.copy()
 
 
 def get_model_index(modelos: list[str], modelo_preferido: str) -> int:
@@ -49,7 +57,10 @@ def get_model_index(modelos: list[str], modelo_preferido: str) -> int:
 
 
 def liberar_modelo(modelo: str) -> None:
-    """Libera un modelo da memoria de Ollama para liberar VRAM de forma asíncrona."""
+    """Libera un modelo da memoria (Ollama ou llama.cpp) de forma asíncrona."""
+    if llamacpp_client.es_modelo_llamacpp(modelo):
+        llamacpp_client.liberar_modelo(modelo)
+        return
     try:
         _validar_modelo(modelo)
         subprocess.Popen(
@@ -63,6 +74,33 @@ def liberar_modelo(modelo: str) -> None:
         logger.warning("Modelo non válido, non se libera: %s", e)
     except Exception as e:
         logger.warning("Error ao liberar modelo %s: %s", modelo, e)
+
+
+def _chat(
+    modelo: str,
+    prompt: str,
+    temp: float,
+    tokens: int,
+    imaxes: list[str] | None = None,
+    num_ctx: int | None = None,
+) -> tuple[str, str]:
+    """Envía un prompt ao backend do modelo e devolve (content, thinking).
+
+    En llama.cpp o tamaño de contexto fíxase ao arrincar o servidor, polo que
+    num_ctx só se aplica a Ollama.
+    """
+    if llamacpp_client.es_modelo_llamacpp(modelo):
+        return llamacpp_client.chat(modelo, prompt, temp, tokens, imaxes)
+
+    mensaxe_ollama: dict[str, Any] = {"role": "user", "content": prompt}
+    if imaxes:
+        mensaxe_ollama["images"] = imaxes
+    opcions: dict[str, Any] = {"temperature": temp, "num_predict": tokens}
+    if num_ctx:
+        opcions["num_ctx"] = num_ctx
+    response = ollama.chat(model=modelo, messages=[mensaxe_ollama], options=opcions)
+    mensaje = response.get("message", {})
+    return mensaje.get("content", "") or "", mensaje.get("thinking", "") or ""
 
 
 def generar_respuesta(
@@ -101,24 +139,11 @@ def generar_respuesta(
         template, modelo=modelo, historial=historial_texto, target_words=target_words,
     )
 
-    mensaxe_ollama = {"role": "user", "content": prompt_final}
-    if imaxes:
-        mensaxe_ollama["images"] = imaxes
-
     try:
-        response = ollama.chat(
-            model=modelo,
-            messages=[mensaxe_ollama],
-            options={"temperature": temp, "num_predict": tokens, "num_ctx": num_ctx},
-        )
+        texto, thinking = _chat(modelo, prompt_final, temp, tokens, imaxes, num_ctx)
 
-        mensaje = response.get("message", {})
-        texto = mensaje.get("content", "")
-
-        if not texto.strip():
-            thinking = mensaje.get("thinking", "")
-            if thinking:
-                texto = thinking.strip()
+        if not texto.strip() and thinking:
+            texto = thinking.strip()
 
         if texto and texto[-1] not in [".", "!", "?", '"', "'"]:
             texto += "..."
@@ -126,7 +151,7 @@ def generar_respuesta(
         return texto
     except Exception as e:
         logger.error("Error en generar_respuesta para %s: %s", modelo, e)
-        return ""
+        raise  # ejecutar_turno_debate mostra o erro concreto na UI
     finally:
         liberar_modelo(modelo)
 
@@ -151,15 +176,8 @@ def generar_jugada_ppt(
     )
 
     try:
-        response = ollama.chat(
-            model=modelo,
-            messages=[{"role": "user", "content": prompt_sistema}],
-            options={
-                "temperature": 0.5,
-                "num_predict": 10,
-            },
-        )
-        jugada = response["message"]["content"].strip().upper()
+        texto, _ = _chat(modelo, prompt_sistema, temp=0.5, tokens=10)
+        jugada = texto.strip().upper()
 
         for op in OPCIONES:
             if op in jugada:
@@ -198,6 +216,12 @@ def ejecutar_turno_debate(
             st.error(
                 f"❌ Erro crítico: O modelo {modelo} é demasiado grande para os recursos "
                 f"actuais ou Ollama fallou. Proba cun modelo máis pequeno (ex. 7B ou 8B)."
+            )
+        elif "failed to load" in error_msg:
+            st.error(
+                f"❌ llama-server non puido cargar {modelo}. Adoita ser falta de VRAM: "
+                f"pecha outros procesos que usen a GPU (ComfyUI, Ollama...) ou baixa "
+                f"n-gpu-layers no preset."
             )
         elif "exceed_context_size_error" in error_msg or "exceeds the available context size" in error_msg:
             st.error(

@@ -4,7 +4,8 @@ Orquestra a UI e delega a lóxica nos módulos:
 - saves: gardado/carga de estado
 - personalidades: templates de personalidades
 - rps: lóxica de Pedra, Papel ou Tijera
-- ollama_client: interacción con modelos Ollama
+- ollama_client: interacción cos modelos (Ollama e llama.cpp)
+- llamacpp_client: cliente HTTP para llama-server
 - styles: CSS da interface
 """
 
@@ -12,8 +13,9 @@ import logging
 import random
 import time
 
-import ollama
 import streamlit as st
+
+import llamacpp_client
 
 from documents import EXTENSIONS_ACEPTADAS, EXTENSIONS_IMAXES, estimar_tokens, procesar_documento, procesar_imagen
 from ollama_client import (
@@ -81,10 +83,12 @@ if "pers_b" not in st.session_state:
 with st.sidebar:
     st.header("⚙️ Configuración")
 
-    try:
-        ollama.list()
-    except Exception:
-        st.error("⚠️ Non se puido conectar con Ollama. Está o servidor funcionando?")
+    n_llamacpp = sum(llamacpp_client.es_modelo_llamacpp(m) for m in modelos_disponibles)
+    n_ollama = len(modelos_disponibles) - n_llamacpp
+    if not n_ollama and not n_llamacpp:
+        st.error("⚠️ Non se atopou ningún modelo. Están Ollama ou llama-server funcionando?")
+    else:
+        st.caption(f"Ollama: {n_ollama} modelos · llama.cpp: {n_llamacpp} modelos")
 
     mod_a = st.selectbox(
         "Modelo A",
@@ -283,7 +287,11 @@ with st.sidebar:
     tokens = st.slider("Límite de tokens (Debate)", 50, 2048, st.session_state.get("tokens", 400), key="tokens")
     num_ctx = st.slider(
         "Tamaño de contexto (num_ctx)", 2048, 32768, st.session_state.get("num_ctx", 4096),
-        step=2048, key="num_ctx", help="Tokens que o modelo pode ver. Aumenta se o debate supera o límite."
+        step=2048, key="num_ctx",
+        help=(
+            "Tokens que o modelo pode ver (só Ollama; en llama.cpp fíxase no preset do "
+            "servidor). Aumenta se o debate supera o límite."
+        ),
     )
 
     st.divider()
