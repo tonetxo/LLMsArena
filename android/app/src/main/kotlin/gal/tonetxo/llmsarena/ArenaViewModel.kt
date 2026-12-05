@@ -152,6 +152,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     fun setNumCtx(v: Int) = gardarAxuste { repo.setNumCtx(v) }
     fun setMaxTokensDocumento(v: Int) = gardarAxuste { repo.setMaxTokensDocumento(v) }
     fun setAtrasoRps(v: Float) = gardarAxuste { repo.setAtrasoRps(v) }
+    fun setRazoamento(v: Boolean) = gardarAxuste { repo.setRazoamento(v) }
 
     private fun gardarAxuste(accion: suspend () -> Unit) {
         viewModelScope.launch { accion() }
@@ -214,14 +215,17 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         )
         val peticion = Debate.construirPeticion(
             modelo, prompt, ax.temperatura.toDouble(), ax.tokens, ax.numCtx, estado.imaxes,
+            razoamento = ax.razoamento,
         )
         _debate.update { it.copy(ladoActual = lado, modeloActual = modelo, textoParcial = "") }
         val resultado = try {
             ollama.chat(config, peticion) { parcial ->
-                val pensando = parcial.content.isBlank() && parcial.thinking.isNotBlank()
+                val contido = Debate.quitarRazoamento(parcial.content)
+                val pensando = contido.isBlank() && parcial.thinking.isNotBlank()
+                val visible = if (pensando) parcial.thinking.takeLast(MAX_PENSAMENTO) else contido
                 _debate.update {
                     it.copy(
-                        textoParcial = if (pensando) parcial.thinking else parcial.content,
+                        textoParcial = visible,
                         pensando = pensando,
                     )
                 }
@@ -232,7 +236,15 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         }
         val texto = Debate.textoFinal(resultado)
         if (texto.isBlank()) {
-            avisar("O modelo $modelo devolveu unha resposta baleira.")
+            val razoou = resultado.thinking.isNotBlank() || resultado.content.contains("<think>")
+            avisar(
+                if (razoou) {
+                    "$modelo gastou os tokens razoando sen responder. " +
+                        "Sube o límite de tokens ou desactiva o razoamento en Axustes."
+                } else {
+                    "O modelo $modelo devolveu unha resposta baleira."
+                },
+            )
             return false
         }
         _debate.update {
@@ -362,7 +374,8 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
         lado: Lado,
         historial: List<RoldaRps>,
     ): Pair<Xogada, Boolean>? = try {
-        val res = ollama.chat(config, Rps.construirPeticion(modelo, lado, historial))
+        val razoamento = axustes.value.razoamento
+        val res = ollama.chat(config, Rps.construirPeticion(modelo, lado, historial, razoamento))
         Rps.parsearXogada(res)?.let { it to false } ?: (Xogada.entries.random() to true)
     } catch (e: OllamaException) {
         avisar("Erro con $modelo: ${e.message}")
@@ -551,5 +564,7 @@ class ArenaViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val TAG = "ArenaViewModel"
         const val SESION = "actual"
+        /** Caracteres do razoamento que se mostran mentres o modelo pensa. */
+        const val MAX_PENSAMENTO = 600
     }
 }

@@ -80,22 +80,35 @@ object Debate {
         tokens: Int,
         numCtx: Int,
         imaxes: List<String> = emptyList(),
+        razoamento: Boolean = false,
     ): ChatRequest = ChatRequest(
         model = modelo,
         messages = listOf(ChatMessage("user", prompt, imaxes.ifEmpty { null })),
         options = ChatOptions(temperature = temperatura, numPredict = tokens, numCtx = numCtx),
+        think = if (razoamento) null else false,
     )
 
     /**
-     * Escolle o texto final da resposta: o contido, ou o razoamento se o contido
-     * está baleiro. Engade puntos suspensivos se a resposta quedou cortada.
+     * Texto final da resposta: só o contido, nunca o razoamento. Se o contido
+     * queda baleiro (o modelo gastou os tokens razoando) devolve "". Engade
+     * puntos suspensivos se a resposta quedou cortada.
      */
     fun textoFinal(resultado: ChatResult): String {
-        var texto = resultado.content.trim()
-        if (texto.isEmpty()) texto = resultado.thinking.trim()
+        var texto = quitarRazoamento(resultado.content)
         if (texto.isNotEmpty() && texto.last() !in FINAIS_FRASE) texto += "..."
         return texto
     }
+
+    /**
+     * Quita os bloques <think>...</think> que algúns modelos deixan dentro do
+     * contido. Un bloque aberto sen pechar (streaming en curso) quítase ata o final.
+     */
+    fun quitarRazoamento(contido: String): String =
+        contido.replace(BLOQUE_THINK, "")
+            .substringBefore("<think>")
+            .trim()
+
+    private val BLOQUE_THINK = Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL)
 
     /** Exporta o debate a texto plano. */
     fun exportarTexto(mensaxes: List<MensaxeDebate>): String =

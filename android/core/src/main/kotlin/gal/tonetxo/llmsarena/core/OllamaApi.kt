@@ -42,6 +42,8 @@ data class ChatRequest(
     val messages: List<ChatMessage>,
     val stream: Boolean = true,
     val options: ChatOptions? = null,
+    /** false desactiva o razoamento nos modelos que o permiten; null usa o do modelo. */
+    val think: Boolean? = null,
 )
 
 @Serializable

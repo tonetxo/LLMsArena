@@ -90,19 +90,25 @@ object Rps {
             "No des explicaciones."
     }
 
-    fun construirPeticion(modelo: String, lado: Lado, historial: List<RoldaRps>): ChatRequest =
-        ChatRequest(
-            model = modelo,
-            messages = listOf(ChatMessage("user", construirPrompt(lado, historial))),
-            options = ChatOptions(temperature = 0.5, numPredict = TOKENS_XOGADA),
-        )
+    fun construirPeticion(
+        modelo: String,
+        lado: Lado,
+        historial: List<RoldaRps>,
+        razoamento: Boolean = false,
+    ): ChatRequest = ChatRequest(
+        model = modelo,
+        messages = listOf(ChatMessage("user", construirPrompt(lado, historial))),
+        options = ChatOptions(temperature = 0.5, numPredict = TOKENS_XOGADA),
+        think = if (razoamento) null else false,
+    )
 
     /**
      * Extrae a xogada do texto do modelo. Busca a primeira aparición no contido;
      * se non hai, a última no razoamento (a conclusión adoita ir ao final).
      */
     fun parsearXogada(resultado: ChatResult): Xogada? =
-        primeiraXogada(resultado.content) ?: ultimaXogada(resultado.thinking)
+        primeiraXogada(Debate.quitarRazoamento(resultado.content))
+            ?: ultimaXogada(resultado.thinking)
 
     private fun primeiraXogada(texto: String): Xogada? {
         val maius = texto.uppercase()

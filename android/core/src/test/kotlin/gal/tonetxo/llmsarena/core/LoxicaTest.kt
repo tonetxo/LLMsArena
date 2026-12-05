@@ -49,8 +49,28 @@ class DebateTest {
     fun `o texto final usa o razoamento se non hai contido e marca os cortes`() {
         assertEquals("Ben.", Debate.textoFinal(ChatResult(" Ben. ", "")))
         assertEquals("Cortado...", Debate.textoFinal(ChatResult("Cortado", "")))
-        assertEquals("Penso isto.", Debate.textoFinal(ChatResult("", "Penso isto.")))
         assertEquals("", Debate.textoFinal(ChatResult("", "")))
+    }
+
+    @Test
+    fun `o texto final nunca usa o razoamento`() {
+        assertEquals("", Debate.textoFinal(ChatResult("", "Penso isto.")))
+        assertEquals("", Debate.textoFinal(ChatResult("  ", "Penso isto.")))
+    }
+
+    @Test
+    fun `quita os bloques think do contido`() {
+        assertEquals("Resposta.", Debate.quitarRazoamento("<think>\nhmm\n</think>\n\nResposta."))
+        assertEquals("Antes", Debate.quitarRazoamento("Antes <think>a medias"))
+        assertEquals("", Debate.quitarRazoamento("<think>só penso"))
+        assertEquals("Ben.", Debate.textoFinal(ChatResult("<think>x</think>Ben.", "")))
+    }
+
+    @Test
+    fun `desactiva o razoamento por defecto`() {
+        assertEquals(false, Debate.construirPeticion("m", "p", 0.7, 400, 4096).think)
+        assertNull(Debate.construirPeticion("m", "p", 0.7, 400, 4096, razoamento = true).think)
+        assertEquals(false, Rps.construirPeticion("m", Lado.A, emptyList()).think)
     }
 
     @Test
@@ -112,6 +132,7 @@ class RpsTest {
             Rps.parsearXogada(ChatResult("", "Saca PAPEL moito, así que TIJERA... mellor PIEDRA")),
         )
         assertNull(Rps.parsearXogada(ChatResult("Non sei", "")))
+        assertEquals(Xogada.PAPEL, Rps.parsearXogada(ChatResult("<think>PIEDRA?</think>PAPEL", "")))
     }
 
     @Test

@@ -16,12 +16,16 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Cliente da API HTTP de Ollama, válido tanto para Ollama Cloud como para un servidor local. */
 class OllamaClient(
     private val http: OkHttpClient = clienteHttpPorDefecto(),
 ) {
+
+    /** Modelos que rexeitaron o parámetro "think". */
+    private val modelosSenThink: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Devolve os nomes dos modelos dispoñibles no servidor (/api/tags). */
     suspend fun listarModelos(config: ServerConfig): List<String> = withContext(Dispatchers.IO) {
@@ -71,11 +75,30 @@ class OllamaClient(
         }
     }.flowOn(Dispatchers.IO)
 
-    /** Chat completo: recolle todo o streaming e chama a [onParcial] co texto acumulado. */
+    /**
+     * Chat completo: recolle todo o streaming e chama a [onParcial] co texto acumulado.
+     * Se o modelo rexeita o parámetro "think", repite a petición sen el e lémbrao
+     * para as seguintes peticións a ese modelo.
+     */
     suspend fun chat(
         config: ServerConfig,
         peticion: ChatRequest,
         onParcial: (ChatResult) -> Unit = {},
+    ): ChatResult {
+        val efectiva = if (peticion.model in modelosSenThink) peticion.copy(think = null) else peticion
+        return try {
+            recoller(config, efectiva, onParcial)
+        } catch (e: OllamaException) {
+            if (efectiva.think == null || !rexeitaThink(e)) throw e
+            modelosSenThink += peticion.model
+            recoller(config, efectiva.copy(think = null), onParcial)
+        }
+    }
+
+    private suspend fun recoller(
+        config: ServerConfig,
+        peticion: ChatRequest,
+        onParcial: (ChatResult) -> Unit,
     ): ChatResult {
         val contido = StringBuilder()
         val razoamento = StringBuilder()
@@ -135,6 +158,10 @@ class OllamaClient(
             .readTimeout(5, TimeUnit.MINUTES)
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
+
+        /** Indica se o erro do servidor se debe a que o modelo non admite o parámetro "think". */
+        internal fun rexeitaThink(e: OllamaException): Boolean =
+            e.code == 400 && e.message.orEmpty().contains("think", ignoreCase = true)
 
         /** Extrae o campo "error" dun corpo JSON de erro de Ollama, se existe. */
         internal fun extraerErro(corpo: String): String {

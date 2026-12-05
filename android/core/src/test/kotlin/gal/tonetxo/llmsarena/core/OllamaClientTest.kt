@@ -77,6 +77,44 @@ class OllamaClientTest {
         assertTrue(corpo.contains("\"num_predict\":100"))
         assertTrue(corpo.contains("\"num_ctx\":4096"))
         assertTrue(!corpo.contains("\"images\""))
+        assertTrue(corpo.contains("\"think\":false"))
+    }
+
+    @Test
+    fun `sen razoamento explicito non envia think`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"message":{"content":"Ola."},"done":true}"""))
+        client.chat(config(), Debate.construirPeticion("m", "p", 0.7, 100, 4096, razoamento = true))
+        assertTrue(!server.takeRequest().body.readUtf8().contains("think"))
+    }
+
+    @Test
+    fun `se o modelo rexeita think repite sen el e lembrao`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"error":"\"m\" does not support thinking"}"""),
+        )
+        server.enqueue(MockResponse().setBody("""{"message":{"content":"Ola."},"done":true}"""))
+        server.enqueue(MockResponse().setBody("""{"message":{"content":"Outra."},"done":true}"""))
+        val peticion = Debate.construirPeticion("m", "p", 0.7, 100, 4096)
+
+        assertEquals("Ola.", client.chat(config(), peticion).content)
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"think\":false"))
+        assertTrue(!server.takeRequest().body.readUtf8().contains("think"))
+
+        assertEquals("Outra.", client.chat(config(), peticion).content)
+        assertTrue(!server.takeRequest().body.readUtf8().contains("think"))
+    }
+
+    @Test
+    fun `outros erros 400 non se repiten`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"bad request"}"""))
+        try {
+            client.chat(config(), Debate.construirPeticion("m", "p", 0.7, 100, 4096))
+            fail("Debería lanzar OllamaException")
+        } catch (e: OllamaException) {
+            assertEquals(400, e.code)
+            assertEquals(1, server.requestCount)
+        }
     }
 
     @Test

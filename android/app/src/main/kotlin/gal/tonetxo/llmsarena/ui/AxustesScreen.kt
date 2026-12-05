@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -186,6 +187,17 @@ private fun TarxetaParametros(vm: ArenaViewModel, ax: Axustes) {
                 500,
                 vm::setMaxTokensDocumento,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Razoamento (thinking)", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Desactivado, os modelos responden directamente. Activado, pensan antes " +
+                            "e gastan parte do límite de tokens.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = ax.razoamento, onCheckedChange = vm::setRazoamento)
+            }
             Text("Pedra, Papel ou Tijera", style = MaterialTheme.typography.titleMedium)
             SliderAxuste(
                 etiqueta = "Pausa entre roldas",

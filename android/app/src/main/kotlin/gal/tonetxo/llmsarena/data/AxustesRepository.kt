@@ -2,6 +2,7 @@ package gal.tonetxo.llmsarena.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -33,6 +34,8 @@ data class Axustes(
     val numCtx: Int = 4096,
     val maxTokensDocumento: Int = 2000,
     val atrasoRps: Float = 0.5f,
+    /** Se é false, pídese aos modelos que non razoen ("think": false). */
+    val razoamento: Boolean = false,
 ) {
     fun modelo(lado: Lado): String = if (lado == Lado.A) modeloA else modeloB
     fun personalidade(lado: Lado): String = if (lado == Lado.A) personalidadeA else personalidadeB
@@ -62,6 +65,7 @@ class AxustesRepository(context: Context, private val cipher: KeyCipher) {
             numCtx = p[NUM_CTX] ?: 4096,
             maxTokensDocumento = p[MAX_TOKENS_DOC] ?: 2000,
             atrasoRps = p[ATRASO_RPS] ?: 0.5f,
+            razoamento = p[RAZOAMENTO] ?: false,
         )
     }
 
@@ -95,6 +99,7 @@ class AxustesRepository(context: Context, private val cipher: KeyCipher) {
     suspend fun setNumCtx(v: Int) = set(NUM_CTX, v)
     suspend fun setMaxTokensDocumento(v: Int) = set(MAX_TOKENS_DOC, v)
     suspend fun setAtrasoRps(v: Float) = set(ATRASO_RPS, v)
+    suspend fun setRazoamento(v: Boolean) = set(RAZOAMENTO, v)
 
     /** Garda a API key cifrada; unha key baleira bórraa. */
     suspend fun setApiKey(key: String) {
@@ -120,5 +125,6 @@ class AxustesRepository(context: Context, private val cipher: KeyCipher) {
         val NUM_CTX = intPreferencesKey("num_ctx")
         val MAX_TOKENS_DOC = intPreferencesKey("max_tokens_documento")
         val ATRASO_RPS = floatPreferencesKey("atraso_rps")
+        val RAZOAMENTO = booleanPreferencesKey("razoamento")
     }
 }
